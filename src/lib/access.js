@@ -4,6 +4,7 @@
 //   printf 'name@example.com' | sha256sum
 const ALLOWED = [
   '79dc9b6cc3c4a16e95519b77878c7dd1af74b849dd0d4a532a2fd1161e95581e',
+  '1273416d7995b867f68e1f4fd8e80ef9b001ed69bba08f57818a10586fc0eec8',
 ];
 
 export async function isAllowed(email) {

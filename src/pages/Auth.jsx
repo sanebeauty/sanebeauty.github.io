@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Alert, Box, Button, Card, Divider, IconButton,
+  Alert, Box, Button, Card, IconButton,
   InputAdornment, Link, Stack, Tab, Tabs, TextField, Typography, Dialog,
   DialogTitle, DialogContent, DialogActions, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
@@ -15,6 +15,7 @@ import {
 } from '../lib/store.js';
 import { getCloudConfig, setCloudConfig } from '../lib/cloud.js';
 import { verifyPin, verifyBiometrics, pinBlocked, clearPinAttempts } from '../lib/security.js';
+import { getAccounts } from '../lib/storage.js';
 import { validEmail } from '../lib/utils.js';
 
 export function CloudConfigDialog({ onClose, onSaved }) {
@@ -118,6 +119,9 @@ export default function Auth() {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [cloudOpen, setCloudOpen] = useState(false);
+  // Device accounts can no longer be created here. Existing ones can still sign in.
+  const [hasLocal, setHasLocal] = useState(false);
+  useEffect(() => { getAccounts().then((a) => setHasLocal(a.length > 0)).catch(() => {}); }, []);
   const set = (name) => (e) => setValues((v) => ({ ...v, [name]: e.target.value }));
 
   const submit = async (e) => {
@@ -163,21 +167,21 @@ export default function Auth() {
         <Card sx={{ p: { xs: 2.5, sm: 4 } }}>
           <Typography variant="h5" sx={{ mb: 0.5 }}>{tab === 0 ? 'Welcome back' : 'Create your salon account'}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {tab === 0 ? 'Sign in to manage your clients, appointments, and business.' : 'Everything you need to run your beauty business.'}
+            {tab === 0 ? 'Private access. Sign in with your approved email.' : 'Only approved email addresses can create an account.'}
           </Typography>
-          <Tabs value={tab} onChange={(_, v) => { setTab(v); setError(''); setInfo(''); }} variant="fullWidth" sx={{ mb: 2.5 }}>
+          <Tabs value={tab} onChange={(_, v) => { setTab(v); if (v === 1) setMode('cloud'); setError(''); setInfo(''); }} variant="fullWidth" sx={{ mb: 2.5 }}>
             <Tab label="Sign in" />
             <Tab label="Create account" />
           </Tabs>
 
-          <ToggleButtonGroup
+          {hasLocal && tab === 0 && <ToggleButtonGroup
             exclusive fullWidth size="small" value={mode}
             onChange={(_, v) => { if (v) { setMode(v); setError(''); } }}
             sx={{ mb: 2 }}
           >
             <ToggleButton value="cloud">Cloud account</ToggleButton>
             <ToggleButton value="local">On this device</ToggleButton>
-          </ToggleButtonGroup>
+          </ToggleButtonGroup>}
 
           {mode === 'cloud' && !configured && (
             <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={() => setCloudOpen(true)}>Set up</Button>}>
@@ -224,10 +228,9 @@ export default function Auth() {
               {busy ? 'Please wait…' : tab === 0 ? 'Sign in' : 'Create account'}
             </Button>
           </Stack>
-          <Divider sx={{ my: 2.5 }} />
-          <Button fullWidth color="inherit" startIcon={<CloudOutlined />} onClick={() => setCloudOpen(true)}>
-            {configured ? 'Change cloud connection' : 'Connect cloud database'}
-          </Button>
+          {!configured && <Button fullWidth color="inherit" startIcon={<CloudOutlined />} onClick={() => setCloudOpen(true)}>
+            Connect cloud database
+          </Button>}
         </Card>
         <Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: 'center', mt: 3 }}>
           A little space for beauty, beautifully organized.

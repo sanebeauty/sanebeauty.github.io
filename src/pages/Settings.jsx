@@ -209,7 +209,7 @@ export default function Settings() {
             </Stack>
           </Section>
 
-          <Box sx={{ position: 'sticky', bottom: { xs: 80, md: 16 }, display: 'flex', justifyContent: 'flex-end', zIndex: 2 }}>
+          <Box sx={{ position: 'sticky', bottom: { xs: 80, md: 16 }, display: 'flex', justifyContent: 'flex-end', pr: '76px', zIndex: 2 }}>
             <Button variant="contained" size="large" onClick={save} sx={{ boxShadow: 3 }}>Save settings</Button>
           </Box>
         </Stack>

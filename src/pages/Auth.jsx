@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Card, IconButton,
-  InputAdornment, Link, Stack, Tab, Tabs, TextField, Typography, Dialog,
+  InputAdornment, Link, Stack, TextField, Typography, Dialog,
   DialogTitle, DialogContent, DialogActions, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import Visibility from '@mui/icons-material/Visibility';
@@ -11,7 +11,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 import Fingerprint from '@mui/icons-material/Fingerprint';
 import { Logo } from '../components/common.jsx';
 import {
-  signIn, signUp, signOut, resetPassword, getLockConfig, unlockApp, verifyPassword,
+  signIn, signOut, resetPassword, getLockConfig, unlockApp, verifyPassword,
 } from '../lib/store.js';
 import { getCloudConfig, setCloudConfig } from '../lib/cloud.js';
 import { verifyPin, verifyBiometrics, pinBlocked, clearPinAttempts } from '../lib/security.js';
@@ -110,16 +110,15 @@ function AuthBackground({ children, split = false }) {
 }
 
 export default function Auth() {
-  const [tab, setTab] = useState(0);
   const [configured, setConfigured] = useState(Boolean(getCloudConfig()));
   const [mode, setMode] = useState('cloud');
-  const [values, setValues] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [values, setValues] = useState({ email: '', password: '' });
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [cloudOpen, setCloudOpen] = useState(false);
-  // Device accounts can no longer be created here. Existing ones can still sign in.
+  // Accounts are created by the owner in Supabase. Existing device accounts can still sign in.
   const [hasLocal, setHasLocal] = useState(false);
   useEffect(() => { getAccounts().then((a) => setHasLocal(a.length > 0)).catch(() => {}); }, []);
   const set = (name) => (e) => setValues((v) => ({ ...v, [name]: e.target.value }));
@@ -130,19 +129,8 @@ export default function Auth() {
     try {
       if (!validEmail(values.email)) throw new Error('Enter a valid email address.');
       if (!values.password) throw new Error('Enter your password.');
-      if (tab === 1) {
-        if (!values.name.trim()) throw new Error('Enter your name.');
-        if (values.password !== values.confirm) throw new Error('The passwords do not match.');
-      }
       setBusy(true);
-      if (tab === 0) await signIn({ ...values, mode });
-      else {
-        const result = await signUp({ ...values, mode });
-        if (result?.needsConfirmation) {
-          setInfo('Account created. Check your email to confirm your address, then sign in.');
-          setTab(0);
-        }
-      }
+      await signIn({ ...values, mode });
     } catch (err) {
       setError(err.message || 'Unable to sign in.');
     } finally {
@@ -165,16 +153,11 @@ export default function Auth() {
           <Logo size="large" subtitle />
         </Stack>
         <Card sx={{ p: { xs: 2.5, sm: 4 } }}>
-          <Typography variant="h5" sx={{ mb: 0.5 }}>{tab === 0 ? 'Welcome back' : 'Create your salon account'}</Typography>
+          <Typography variant="h5" sx={{ mb: 0.5 }}>Welcome back</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {tab === 0 ? 'Private access. Sign in with your approved email.' : 'Only approved email addresses can create an account.'}
+            Private access. Sign in with your approved email.
           </Typography>
-          <Tabs value={tab} onChange={(_, v) => { setTab(v); if (v === 1) setMode('cloud'); setError(''); setInfo(''); }} variant="fullWidth" sx={{ mb: 2.5 }}>
-            <Tab label="Sign in" />
-            <Tab label="Create account" />
-          </Tabs>
-
-          {hasLocal && tab === 0 && <ToggleButtonGroup
+          {hasLocal && <ToggleButtonGroup
             exclusive fullWidth size="small" value={mode}
             onChange={(_, v) => { if (v) { setMode(v); setError(''); } }}
             sx={{ mb: 2 }}
@@ -197,13 +180,11 @@ export default function Auth() {
           <Stack component="form" spacing={2} onSubmit={submit} noValidate>
             {error && <Alert severity="error">{error}</Alert>}
             {info && <Alert severity="success">{info}</Alert>}
-            {tab === 1 && <TextField label="Your name" autoComplete="name" value={values.name} onChange={set('name')} required />}
             <TextField label="Email address" type="email" autoComplete="email" value={values.email} onChange={set('email')} required />
             <TextField
               label="Password" type={show ? 'text' : 'password'}
-              autoComplete={tab === 0 ? 'current-password' : 'new-password'}
+              autoComplete="current-password"
               value={values.password} onChange={set('password')} required
-              helperText={tab === 1 ? 'At least 8 characters, with a letter and a number.' : ''}
               slotProps={{
                 input: {
                   endAdornment: (
@@ -216,16 +197,13 @@ export default function Auth() {
                 },
               }}
             />
-            {tab === 1 && (
-              <TextField label="Confirm password" type={show ? 'text' : 'password'} autoComplete="new-password" value={values.confirm} onChange={set('confirm')} required />
-            )}
-            {tab === 0 && mode === 'cloud' && configured && (
+            {mode === 'cloud' && configured && (
               <Box sx={{ textAlign: 'right', mt: '4px !important' }}>
                 <Link component="button" type="button" variant="body2" onClick={forgot}>Forgot password?</Link>
               </Box>
             )}
             <Button type="submit" variant="contained" size="large" disabled={busy || (mode === 'cloud' && !configured)}>
-              {busy ? 'Please wait…' : tab === 0 ? 'Sign in' : 'Create account'}
+              {busy ? 'Please wait…' : 'Sign in'}
             </Button>
           </Stack>
           {!configured && <Button fullWidth color="inherit" startIcon={<CloudOutlined />} onClick={() => setCloudOpen(true)}>

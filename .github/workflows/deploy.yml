@@ -26,6 +26,9 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /
+          # Public browser values. Never put a secret or service role key here.
+          VITE_SUPABASE_URL: https://doqanrnwwyjxphcuizwn.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_N1o1Ox_BmjUrL2at08d4vg_Jbj9qAH_
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

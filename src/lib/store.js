@@ -7,6 +7,7 @@ import {
   loadWorkspace, saveWorkspace, getWorkspaceKeys, getAccounts, saveAccount, readLocal, writeLocal,
 } from './storage.js';
 import { getSupabase, getCloudConfig } from './cloud.js';
+import { assertAllowed, isAllowed } from './access.js';
 
 /*
  * Offline-first store.
@@ -309,7 +310,7 @@ export async function initialize() {
           await activate(session, { lock: true });
           return;
         }
-      } else if (session.mode === 'cloud' && getSupabase()) {
+      } else if (session.mode === 'cloud' && getSupabase() && await isAllowed(session.email)) {
         await activate(session, { lock: true });
         return;
       }
@@ -318,7 +319,7 @@ export async function initialize() {
     const sb = getSupabase();
     if (sb && navigator.onLine) {
       const { data } = await sb.auth.getSession();
-      if (data.session?.user) {
+      if (data.session?.user && await isAllowed(data.session.user.email)) {
         await activate(cloudUser(data.session.user));
         return;
       }
@@ -345,6 +346,7 @@ export async function signUp({ name, email, password, mode }) {
   if (mode === 'cloud') {
     const sb = getSupabase();
     if (!sb) throw new Error('Connect a Supabase project first.');
+    await assertAllowed(email);
     const { data, error } = await sb.auth.signUp({
       email, password, options: { data: { name: name.trim() } },
     });
@@ -368,6 +370,7 @@ export async function signIn({ email, password, mode }) {
   if (mode === 'cloud') {
     const sb = getSupabase();
     if (!sb) throw new Error('Connect a Supabase project first.');
+    await assertAllowed(email);
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) throw error;
     await activate(cloudUser(data.user));
@@ -423,6 +426,7 @@ export async function resetPassword(email) {
   if (!validEmail(email)) throw new Error('Enter your email address first.');
   const sb = getSupabase();
   if (!sb) throw new Error('Password reset by email is available for cloud accounts.');
+  if (!(await isAllowed(email))) return;
   const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
   if (error) throw error;
 }

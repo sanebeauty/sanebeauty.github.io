@@ -28,7 +28,7 @@ begin
     'clients', 'hair_profiles', 'patch_tests', 'categories', 'services',
     'service_price_history', 'appointments', 'appointment_services',
     'service_records', 'color_formulas', 'formula_items', 'photos',
-    'products', 'stock_movements', 'payments', 'expenses',
+    'products', 'stock_movements', 'payments', 'invoices', 'expenses',
     'expense_categories', 'settings'
   ]
   loop
@@ -82,7 +82,7 @@ declare
     'clients', 'hair_profiles', 'patch_tests', 'categories', 'services',
     'service_price_history', 'appointments', 'appointment_services',
     'service_records', 'color_formulas', 'formula_items', 'photos',
-    'products', 'stock_movements', 'payments', 'expenses',
+    'products', 'stock_movements', 'payments', 'invoices', 'expenses',
     'expense_categories', 'settings'
   ];
 begin
@@ -183,7 +183,7 @@ begin
     'clients', 'hair_profiles', 'patch_tests', 'categories', 'services',
     'service_price_history', 'appointments', 'appointment_services',
     'service_records', 'color_formulas', 'formula_items', 'photos',
-    'products', 'stock_movements', 'payments', 'expenses',
+    'products', 'stock_movements', 'payments', 'invoices', 'expenses',
     'expense_categories', 'settings'
   ]
   loop
@@ -270,7 +270,7 @@ begin
       'clients', 'hair_profiles', 'patch_tests', 'categories', 'services',
       'service_price_history', 'appointments', 'appointment_services',
       'service_records', 'color_formulas', 'formula_items', 'photos',
-      'products', 'stock_movements', 'payments', 'expenses',
+      'products', 'stock_movements', 'payments', 'invoices', 'expenses',
       'expense_categories', 'settings'
     ]
     loop
@@ -287,7 +287,7 @@ begin
     end if;
 
     foreach t in array array[
-      'hair_profiles', 'patch_tests', 'appointments', 'service_records', 'photos', 'payments'
+      'hair_profiles', 'patch_tests', 'appointments', 'service_records', 'photos', 'payments', 'invoices'
     ]
     loop
       execute format(
@@ -377,7 +377,7 @@ declare
   t text;
 begin
   foreach t in array array[
-    'hair_profiles', 'patch_tests', 'appointments', 'service_records', 'photos', 'payments'
+    'hair_profiles', 'patch_tests', 'appointments', 'service_records', 'photos', 'payments', 'invoices'
   ]
   loop
     execute format(
@@ -398,7 +398,7 @@ begin
   if auth.uid() is null then
     raise exception 'Authentication required';
   end if;
-  return jsonb_build_object('ready', true, 'schema_version', 2);
+  return jsonb_build_object('ready', true, 'schema_version', 3);
 end;
 $$;
 

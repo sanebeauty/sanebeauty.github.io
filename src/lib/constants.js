@@ -2,7 +2,7 @@ export const TABLES = [
   'clients', 'hair_profiles', 'patch_tests', 'categories', 'services',
   'service_price_history', 'appointments', 'appointment_services',
   'service_records', 'color_formulas', 'formula_items', 'photos',
-  'products', 'stock_movements', 'payments', 'expenses',
+  'products', 'stock_movements', 'payments', 'invoices', 'expenses',
   'expense_categories', 'settings',
 ];
 
@@ -41,6 +41,12 @@ export const DEFAULT_SETTINGS = {
   taxId: '',
   receiptFooter: 'Thank you for choosing Sané Beauty. We look forward to seeing you again.',
   currency: 'USD',
+  logo: '',
+  taxRate: 0,
+  taxLabel: 'Sales tax',
+  invoiceDueDays: 7,
+  invoiceAutoCreate: false,
+  invoiceNotes: '',
   dateFormat: 'MMM D, YYYY',
   timeFormat: '12',
   remindersEnabled: true,
@@ -110,6 +116,6 @@ export const emptyData = () => ({
   clients: [], hair_profiles: [], patch_tests: [], categories: [], services: [],
   service_price_history: [], appointments: [], appointment_services: [],
   service_records: [], color_formulas: [], formula_items: [], photos: [],
-  products: [], stock_movements: [], payments: [], expenses: [],
+  products: [], stock_movements: [], payments: [], invoices: [], expenses: [],
   expense_categories: [], settings: [],
 });

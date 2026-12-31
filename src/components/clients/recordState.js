@@ -1,6 +1,7 @@
 import {
   appointmentServices, findById, loadServiceRecord, recordTitle, serviceSnapshot, sortRecordsDesc,
 } from '../../lib/domain.js';
+import { BILL_BY_INVOICE } from '../../lib/invoices.js';
 import { CHEMICAL_TYPES } from '../../lib/constants.js';
 import { num, sum, today, nowTime, uid } from '../../lib/utils.js';
 
@@ -43,6 +44,7 @@ export function copyRecord(data, id) {
     record: {
       ...strip(loaded.record),
       date: today(), time: nowTime(), appointmentId: '',
+      paymentMethod: loaded.record.paymentMethod === BILL_BY_INVOICE ? 'Cash' : loaded.record.paymentMethod,
       details: structuredClone(loaded.record.details || {}),
     },
     formulas: loaded.formulas.map((f) => ({

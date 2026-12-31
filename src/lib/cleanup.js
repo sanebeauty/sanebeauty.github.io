@@ -20,7 +20,7 @@ export function removeLegacyDemo(saved, cloud = false) {
     }
   };
 
-  for (const table of ['hair_profiles', 'patch_tests', 'appointments', 'service_records', 'photos', 'payments']) {
+  for (const table of ['hair_profiles', 'patch_tests', 'appointments', 'service_records', 'photos', 'payments', 'invoices']) {
     mark(table, (x) => has('clients', x.clientId));
   }
   mark('appointment_services', (x) => has('appointments', x.appointmentId));

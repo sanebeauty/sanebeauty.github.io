@@ -1,5 +1,6 @@
 import { uid, num, round, sum, today, addDays, addMonths, minutes, diffDays, toDate, ymd } from './utils.js';
 import { getSettings } from './store.js';
+import { BILL_BY_INVOICE, findInvoice, invoiceAllocations, newInvoice, saveInvoice } from './invoices.js';
 
 // ---------- Lookups and derived information ----------
 
@@ -300,11 +301,18 @@ export function deleteAppointment(tx, id) {
   const a = tx.get('appointments', id);
   if (!a) return;
   const linked = tx.all('service_records').find((r) => r.appointmentId === id);
+  const invoice = findInvoice(tx.data, { appointmentId: id });
+  if (invoice) tx.put('invoices', { ...invoice, appointmentId: '', recordId: linked?.id || '' });
   if (linked) {
     // Preserve the completed visit and all money received for it.
     tx.put('service_records', { ...linked, appointmentId: '' });
     tx.find('payments', (p) => p.appointmentId === id).forEach((p) => {
       tx.put('payments', { ...p, appointmentId: '', recordId: linked.id });
+    });
+  } else if (invoice) {
+    // The deposit still counts toward the invoice that was sent for this appointment.
+    tx.find('payments', (p) => p.appointmentId === id).forEach((p) => {
+      tx.put('payments', { ...p, appointmentId: '', invoiceId: invoice.id });
     });
   } else {
     tx.deleteWhere('payments', (p) => p.appointmentId === id && p.kind === 'deposit');
@@ -445,6 +453,9 @@ export function saveServiceRecord(tx, payload) {
     details: input.details || {},
   };
   const demo = record.demo ? { demo: true } : {};
+  const invoice = findInvoice(tx.data, { recordId: id, appointmentId: record.appointmentId });
+  // An appointment that was invoiced first is paid through that invoice.
+  if (invoice && !existing) record.paymentMethod = BILL_BY_INVOICE;
 
   if (record.appointmentId) {
     const duplicate = tx.all('service_records').find((r) => r.appointmentId === record.appointmentId && r.id !== id);
@@ -525,20 +536,31 @@ export function saveServiceRecord(tx, payload) {
   deposits.forEach((p) => tx.put('payments', { ...p, recordId: id, clientId: record.clientId }));
 
   tx.deleteWhere('payments', (p) => p.kind === 'service' && p.recordId === id);
-  tx.put('payments', {
-    id: `service-${id}`,
-    date: record.date,
-    amount: round(total - depositTotal),
-    tip: record.tip,
-    method: record.paymentMethod,
-    kind: 'service',
-    category: record.categoryName,
-    description: recordTitle(record),
-    clientId: record.clientId,
-    recordId: id,
-    appointmentId: record.appointmentId || '',
-    ...demo,
-  });
+  if (invoice) {
+    tx.put('invoices', { ...invoice, recordId: id, appointmentId: record.appointmentId || '' });
+  }
+  const billed = record.paymentMethod === BILL_BY_INVOICE;
+  const invoicePaid = invoice ? sum(tx.find('payments', (p) => p.invoiceId === invoice.id), (p) => p.amount) : 0;
+  const due = round(total - depositTotal - invoicePaid);
+  if (!billed && (due > 0 || !invoicePaid)) {
+    tx.put('payments', {
+      id: `service-${id}`,
+      date: record.date,
+      amount: due,
+      tip: record.tip,
+      method: record.paymentMethod,
+      kind: 'service',
+      category: record.categoryName,
+      description: recordTitle(record),
+      clientId: record.clientId,
+      recordId: id,
+      appointmentId: record.appointmentId || '',
+      ...demo,
+    });
+  }
+  if (!invoice && (billed || (!existing && getSettings(tx.data).invoiceAutoCreate))) {
+    saveInvoice(tx, { ...newInvoice(tx.data, { recordId: id }), status: 'issued', ...demo });
+  }
   return record;
 }
 
@@ -569,9 +591,13 @@ export function deleteServiceRecord(tx, id, { restoreStock = true } = {}) {
   tx.deleteWhere('formula_items', (f) => f.recordId === id);
   tx.deleteWhere('photos', (p) => p.recordId === id);
   tx.deleteWhere('payments', (p) => p.kind === 'service' && p.recordId === id);
+  const invoice = findInvoice(tx.data, { recordId: id });
+  if (invoice) tx.put('invoices', { ...invoice, recordId: '' });
   tx.find('payments', (p) => p.kind === 'deposit' && p.recordId === id).forEach((p) => {
     if (p.appointmentId && tx.get('appointments', p.appointmentId)) {
       tx.put('payments', { ...p, recordId: '' });
+    } else if (invoice) {
+      tx.put('payments', { ...p, recordId: '', invoiceId: invoice.id });
     } else {
       tx.delete('payments', p.id);
     }
@@ -594,7 +620,7 @@ export function deleteClient(tx, id) {
     tx.deleteWhere('appointment_services', (s) => s.appointmentId === a.id);
     tx.delete('appointments', a.id);
   });
-  ['hair_profiles', 'patch_tests', 'photos', 'payments'].forEach((table) => {
+  ['hair_profiles', 'patch_tests', 'photos', 'payments', 'invoices'].forEach((table) => {
     tx.deleteWhere(table, (item) => item.clientId === id);
   });
   tx.delete('clients', id);
@@ -635,7 +661,7 @@ export function generateRecurringExpenses(tx, asOf = today()) {
 
 // ---------- Financial reporting ----------
 
-function distribute(lines, amount, tipAmount = 0) {
+export function distribute(lines, amount, tipAmount = 0) {
   if (!lines.length) return [];
   const weights = lines.map((l) => Math.max(0, num(l.price)));
   const weightTotal = weights.reduce((a, b) => a + b, 0);
@@ -654,6 +680,8 @@ function distribute(lines, amount, tipAmount = 0) {
 
 /** Allocate every payment to categories and services. Amounts exclude tips; tips are separate. */
 export function paymentAllocations(data, payment) {
+  const invoice = payment.invoiceId && findById(data.invoices, payment.invoiceId);
+  if (invoice) return invoiceAllocations(invoice, payment);
   if (payment.kind === 'other') {
     return [{
       category: payment.category || 'Other income',

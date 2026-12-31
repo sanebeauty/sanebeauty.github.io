@@ -24,6 +24,9 @@ import { buildReport, expenseCategoryName, paymentBreakdown } from '../lib/repor
 import { addMonths, num, round, sum, today, uid } from '../lib/utils.js';
 
 function linkedTarget(data, payment) {
+  if (payment.invoiceId && findById(data.invoices, payment.invoiceId)) {
+    return { type: 'invoiceView', id: payment.invoiceId, label: 'View invoice' };
+  }
   if (payment.kind === 'deposit') {
     if (payment.appointmentId && findById(data.appointments, payment.appointmentId)) {
       return { type: 'appointmentView', id: payment.appointmentId, label: 'View appointment' };
@@ -39,7 +42,9 @@ function linkedTarget(data, payment) {
 }
 
 function openReceipt(app, payment) {
-  if (payment.kind === 'service' && payment.recordId && findById(app.data.service_records, payment.recordId)) {
+  if (payment.invoiceId && findById(app.data.invoices, payment.invoiceId)) {
+    app.open('invoiceView', { id: payment.invoiceId });
+  } else if (payment.kind === 'service' && payment.recordId && findById(app.data.service_records, payment.recordId)) {
     app.open('receipt', { recordId: payment.recordId });
   } else {
     app.open('receipt', { paymentId: payment.id });
@@ -83,7 +88,7 @@ export function IncomeForm({ id, onClose }) {
       <FormDialog title="Linked payment" onClose={onClose} hideSubmit>
         <Stack spacing={2}>
           <Alert severity="info">
-            This payment was recorded automatically. Edit or delete it from the related service record or appointment to keep your records consistent.
+            This payment was recorded automatically. Edit or delete it from the related invoice, service record or appointment to keep your records consistent.
           </Alert>
           <Box>
             <Typography fontWeight={600}>{payment.description || payment.category}</Typography>
@@ -94,8 +99,8 @@ export function IncomeForm({ id, onClose }) {
             <Button variant="contained" onClick={() => { onClose(); app.open(target.type, { id: target.id }); }}>
               {target.label}
             </Button>
-          ) : <Alert severity="warning">The related service record or appointment is no longer available.</Alert>}
-          <Button variant="outlined" startIcon={<ReceiptLongOutlined />} onClick={() => openReceipt(app, payment)}>View receipt</Button>
+          ) : <Alert severity="warning">The related invoice, service record or appointment is no longer available.</Alert>}
+          {!payment.invoiceId && <Button variant="outlined" startIcon={<ReceiptLongOutlined />} onClick={() => openReceipt(app, payment)}>View receipt</Button>}
         </Stack>
       </FormDialog>
     );
@@ -574,6 +579,7 @@ function Transactions({ tab, period }) {
               <MenuItem value="">All income</MenuItem>
               <MenuItem value="service">Services</MenuItem>
               <MenuItem value="deposit">Deposits</MenuItem>
+              <MenuItem value="invoice">Invoice payments</MenuItem>
               <MenuItem value="other">Other income</MenuItem>
             </TextField>
           )}
@@ -608,7 +614,7 @@ function Transactions({ tab, period }) {
                   </Typography>
                 </Stack>
                 <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
-                  {income && item.kind !== 'other' && <Chip size="small" variant="outlined" label={item.kind === 'deposit' ? 'Deposit' : 'Completed service'} />}
+                  {income && item.kind !== 'other' && <Chip size="small" variant="outlined" label={{ deposit: 'Deposit', invoice: 'Invoice payment' }[item.kind] || 'Completed service'} />}
                   {income && breakdown.tip > 0 && <Chip size="small" variant="outlined" label={`Includes ${app.money(breakdown.tip)} tip`} />}
                   {record && num(record.discount) > 0 && item.kind === 'service' && (
                     <Chip size="small" variant="outlined" label={`Service discount ${app.money(record.discount)}`} />
@@ -622,7 +628,7 @@ function Transactions({ tab, period }) {
                 <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mt: 1 }}>
                   {income ? (
                     <>
-                      <Button size="small" startIcon={<ReceiptLongOutlined />} onClick={() => openReceipt(app, item)}>Receipt</Button>
+                      <Button size="small" startIcon={<ReceiptLongOutlined />} onClick={() => openReceipt(app, item)}>{item.invoiceId ? 'Invoice' : 'Receipt'}</Button>
                       <Button size="small" startIcon={<EditOutlined />} onClick={() => app.open('incomeForm', { id: item.id })}>Edit</Button>
                       <Button
                         size="small" color="error" startIcon={<DeleteOutlined />}

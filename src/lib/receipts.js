@@ -186,7 +186,7 @@ function createLayout(receipt, money, measure) {
   return { width, height: Math.ceil(y), ops };
 }
 
-function wrapText(value, maxWidth, measure) {
+export function wrapText(value, maxWidth, measure) {
   const result = [];
   for (const paragraph of value.split(/\r?\n/)) {
     if (!paragraph) {
@@ -224,6 +224,83 @@ function wrapText(value, maxWidth, measure) {
 const canvasFont = (size, font, bold) =>
   `${bold ? '600' : '400'} ${size}px ${font === 'serif' ? '"Playfair Display", Georgia, serif' : 'Inter, Arial, sans-serif'}`;
 
+function drawOp(ctx, op) {
+  if (op.type === 'rect') {
+    ctx.fillStyle = op.color;
+    ctx.fillRect(op.x, op.y, op.width, op.height);
+  } else if (op.type === 'image') {
+    ctx.drawImage(op.image, op.x, op.y, op.width, op.height);
+  } else if (op.type === 'line') {
+    ctx.strokeStyle = op.color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(op.x, op.y);
+    ctx.lineTo(op.x2, op.y);
+    ctx.stroke();
+  } else {
+    ctx.font = canvasFont(op.size, op.font, op.bold);
+    ctx.fillStyle = op.color;
+    ctx.textAlign = op.align;
+    ctx.fillText(op.text, op.x, op.y);
+  }
+}
+
+// Split a layout into pages while keeping each text line intact.
+// Continuation pages start below the layout's page margin, when it has one.
+function paginate(layout, available) {
+  const margin = layout.pageMargin || 0;
+  const pages = [];
+  let start = 0;
+  // Blank space after the last line never needs a page of its own.
+  while (start < layout.height && layout.ops.some((op) => op.y >= start)) {
+    const offset = pages.length ? margin : 0;
+    let end = Math.min(layout.height, start + available - offset - margin);
+    if (end < layout.height) {
+      const bottom = (op) => op.y + (op.type === 'text' ? op.size * 1.4 : op.height);
+      const crossing = layout.ops
+        .filter((op) => (op.type === 'text' || op.keep) && op.y > start && op.y < end && bottom(op) > end)
+        .map((op) => op.y);
+      if (crossing.length) end = Math.min(...crossing);
+    }
+    pages.push({ start, end, offset });
+    start = end;
+  }
+  return pages;
+}
+
+const pageFormat = (receipt) => receipt.pageFormat || 'a4';
+const layoutOf = (receipt, money, measure) => (receipt.layout || createLayout)(receipt, money, measure);
+
+/** Render each page as a PNG data URL, for printing. */
+export async function receiptPages(receipt, money) {
+  try { await document.fonts?.ready; } catch { /* Use fallback fonts. */ }
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Your browser could not prepare the pages.');
+  const layout = layoutOf(receipt, money, (s, size, font, bold) => {
+    ctx.font = canvasFont(size, font, bold);
+    return ctx.measureText(s).width;
+  });
+  const height = layout.width * (pageFormat(receipt) === 'letter' ? 11 / 8.5 : 297 / 210);
+  const scale = 2.5;
+  return paginate(layout, height).map(({ start, end, offset }) => {
+    canvas.width = Math.round(layout.width * scale);
+    canvas.height = Math.floor(height * scale);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.rect(0, offset, layout.width, end - start);
+    ctx.clip();
+    ctx.translate(0, offset - start);
+    ctx.textBaseline = 'top';
+    layout.ops.forEach((op) => drawOp(ctx, op));
+    ctx.restore();
+    return canvas.toDataURL('image/png');
+  });
+}
+
 export async function receiptImage(receipt, money) {
   if (document.fonts?.ready) {
     try { await document.fonts.ready; } catch { /* Use fallback fonts. */ }
@@ -231,7 +308,7 @@ export async function receiptImage(receipt, money) {
   const canvas = document.createElement('canvas');
   let ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Your browser could not create the receipt image.');
-  const layout = createLayout(receipt, money, (s, size, font, bold) => {
+  const layout = layoutOf(receipt, money, (s, size, font, bold) => {
     ctx.font = canvasFont(size, font, bold);
     return ctx.measureText(s).width;
   });
@@ -243,31 +320,14 @@ export async function receiptImage(receipt, money) {
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, layout.width, layout.height);
   ctx.textBaseline = 'top';
-  for (const op of layout.ops) {
-    if (op.type === 'rect') {
-      ctx.fillStyle = op.color;
-      ctx.fillRect(op.x, op.y, op.width, op.height);
-    } else if (op.type === 'line') {
-      ctx.strokeStyle = op.color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(op.x, op.y);
-      ctx.lineTo(op.x2, op.y);
-      ctx.stroke();
-    } else {
-      ctx.font = canvasFont(op.size, op.font, op.bold);
-      ctx.fillStyle = op.color;
-      ctx.textAlign = op.align;
-      ctx.fillText(op.text, op.x, op.y);
-    }
-  }
+  layout.ops.forEach((op) => drawOp(ctx, op));
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('The receipt image could not be created.')), 'image/png');
   });
 }
 
 export function receiptPDF(receipt, money) {
-  const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'portrait' });
+  const doc = new jsPDF({ unit: 'pt', format: pageFormat(receipt), orientation: 'portrait' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
 
@@ -282,7 +342,7 @@ export function receiptPDF(receipt, money) {
       return /^[\u0000-\u00ff]+$/.test(normalized) ? normalized : ch;
     });
 
-  const layout = createLayout(receipt, money, (s, size, font, bold) => {
+  const layout = layoutOf(receipt, money, (s, size, font, bold) => {
     setFont(size, font, bold);
     return doc.getTextWidth(clean(s));
   });
@@ -290,30 +350,20 @@ export function receiptPDF(receipt, money) {
   const scale = pageWidth / layout.width;
   const available = pageHeight / scale;
 
-  // Paginate long receipts while keeping each text line intact.
-  const pages = [];
-  let start = 0;
-  while (start < layout.height) {
-    let end = Math.min(layout.height, start + available);
-    if (end < layout.height) {
-      const crossing = layout.ops.find((op) => op.type === 'text' && op.y < end && op.y + op.size * 1.4 > end);
-      if (crossing && crossing.y > start) end = crossing.y;
-    }
-    pages.push([start, end]);
-    start = end;
-  }
-
-  pages.forEach(([from, to], index) => {
+  paginate(layout, available).forEach(({ start, end: to, offset }, index) => {
     if (index > 0) doc.addPage();
+    const from = start - offset;
     for (const op of layout.ops) {
       if (op.type === 'rect') {
-        const top = Math.max(from, op.y);
+        const top = Math.max(start, op.y);
         const bottom = Math.min(to, op.y + op.height);
         if (bottom <= top) continue;
         doc.setFillColor(op.color);
         doc.rect(op.x * scale, (top - from) * scale, op.width * scale, (bottom - top) * scale, 'F');
-      } else if (op.y >= from && op.y < to) {
-        if (op.type === 'line') {
+      } else if (op.y >= start && op.y < to) {
+        if (op.type === 'image') {
+          doc.addImage(op.src, op.x * scale, (op.y - from) * scale, op.width * scale, op.height * scale);
+        } else if (op.type === 'line') {
           doc.setDrawColor(op.color);
           doc.setLineWidth(0.7);
           doc.line(op.x * scale, (op.y - from) * scale, op.x2 * scale, (op.y - from) * scale);
@@ -336,30 +386,11 @@ export async function deliverReceipt(receipt, money, format = 'pdf', share = tru
     const unsupported = /[^\u0000-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u20ac\u202f]/.test(content);
     if (unsupported) {
       // Preserve characters that the PDF's built-in fonts cannot display.
-      const image = await receiptImage(receipt, money);
-      const url = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('The receipt could not be created.'));
-        reader.readAsDataURL(image);
+      const doc = new jsPDF({ unit: 'pt', format: pageFormat(receipt) });
+      (await receiptPages(receipt, money)).forEach((page, index) => {
+        if (index) doc.addPage();
+        doc.addImage(page, 'PNG', 0, 0, doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight());
       });
-      const img = new Image();
-      img.src = url;
-      await img.decode();
-      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-      const scale = pageWidth / img.width;
-      const sliceHeight = Math.floor(pageHeight / scale);
-      for (let top = 0, page = 0; top < img.height; top += sliceHeight, page++) {
-        if (page) doc.addPage();
-        const height = Math.min(sliceHeight, img.height - top);
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = height;
-        canvas.getContext('2d').drawImage(img, 0, top, img.width, height, 0, 0, img.width, height);
-        doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pageWidth, height * scale);
-      }
       blob = doc.output('blob');
     } else {
       blob = receiptPDF(receipt, money);
@@ -378,7 +409,7 @@ export async function deliverReceipt(receipt, money, format = 'pdf', share = tru
     }
     if (supported) {
       try {
-        await navigator.share({ files: [file], title: `${receipt.business.name} receipt`, text: `Receipt ${receipt.number}` });
+        await navigator.share({ files: [file], title: `${receipt.business.name} ${receipt.title.toLowerCase()}`, text: `${receipt.title} ${receipt.number}` });
         return 'shared';
       } catch (error) {
         if (error?.name === 'AbortError') return 'cancelled';

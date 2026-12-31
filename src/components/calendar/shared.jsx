@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { useApp } from '../../context.jsx';
 import { FormDialog } from '../common.jsx';
+import { openInvoiceFor } from '../../pages/Invoices.jsx';
 import {
   appointmentRange, appointmentTitle, clientName, deleteAppointment,
 } from '../../lib/domain.js';
@@ -184,12 +185,16 @@ export function CompletionDialog({ appointmentId, onClose }) {
           <Typography color="text.secondary">
             {record
               ? 'This appointment already has a service record and payment.'
-              : 'Would you like to create the service record and record the payment now?'}
+              : 'Create the service record and payment now, or invoice the client and collect payment later.'}
           </Typography>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ p: 2, flexWrap: 'wrap', gap: 1 }}>
         <Button color="inherit" onClick={onClose}>{record ? 'Close' : 'Later'}</Button>
+        <Button variant="outlined" onClick={() => {
+          onClose();
+          openInvoiceFor(app, { appointmentId: a.id, recordId: record?.id });
+        }}>Invoice</Button>
         <Button variant="contained" onClick={proceed}>
           {record ? 'View service record' : 'Create service record and payment'}
         </Button>

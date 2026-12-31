@@ -130,9 +130,16 @@ function applyChange(data, table, id, value) {
   }
 }
 
+// Data saved by an older version has no invoices collection. That version may also have
+// skipped invoices synced by another device, so pull everything from the cloud again.
+function upgradeWorkspace(saved) {
+  if (!saved || saved.data.invoices) return saved;
+  return { ...saved, data: { ...emptyData(), ...saved.data }, revision: 0 };
+}
+
 async function refreshFromDisk() {
   if (!workspaceKey) return;
-  const saved = await loadWorkspace(workspaceKey);
+  const saved = upgradeWorkspace(await loadWorkspace(workspaceKey));
   if (saved) workspace = saved;
 }
 
@@ -241,9 +248,9 @@ async function activate(user, { lock = false } = {}) {
     await saveWorkspace(key, saved);
   }
   if (saved) {
-    const cleaned = removeLegacyDemo(saved, user.mode === 'cloud');
-    if (cleaned !== saved) {
-      saved = cleaned;
+    const current = removeLegacyDemo(upgradeWorkspace(saved), user.mode === 'cloud');
+    if (current !== saved) {
+      saved = current;
       await saveWorkspace(key, saved);
     }
   }
@@ -454,6 +461,16 @@ function scheduleSync(delay = 250) {
   timer = setTimeout(() => { syncNow(); }, delay);
 }
 
+/** Move changes the cloud database has no table for into a separate batch that can wait. */
+export function splitBatch(batch, table) {
+  const waiting = batch.changes.filter((c) => c.table === table);
+  const ready = batch.changes.filter((c) => c.table !== table);
+  return {
+    ready: ready.length ? { id: uid(), changes: ready } : null,
+    waiting: { id: ready.length ? uid() : batch.id, changes: waiting },
+  };
+}
+
 async function rpc(name, args) {
   const sb = getSupabase();
   if (!sb) throw new Error('Cloud connection is not configured.');
@@ -477,12 +494,29 @@ export async function syncNow() {
       return;
     }
     emit({ syncStatus: 'syncing', syncError: '' });
+    const waiting = new Set();
     try {
       // Push queued transactions in order. The server ignores duplicate operation IDs.
       while (workspaceKey === key) {
-        const batch = workspace?.outbox[0];
+        const batch = workspace?.outbox.find((b) => !waiting.has(b.id));
         if (!batch) break;
-        await rpc('sane_push', { p_operation: batch.id, p_changes: batch.changes, p_initialize: false });
+        try {
+          await rpc('sane_push', { p_operation: batch.id, p_changes: batch.changes, p_initialize: false });
+        } catch (error) {
+          // Only invoices wait for the database update; everything else keeps syncing.
+          if (!/Unknown table: invoices/.test(error.message)) throw error;
+          const split = splitBatch(batch, 'invoices');
+          waiting.add(split.waiting.id);
+          await exclusive(async () => {
+            if (workspaceKey !== key) return;
+            await refreshFromDisk();
+            await persist({
+              ...workspace,
+              outbox: workspace.outbox.flatMap((b) => b.id === batch.id ? [split.ready, split.waiting].filter(Boolean) : [b]),
+            });
+          });
+          continue;
+        }
         await exclusive(async () => {
           if (workspaceKey !== key) return;
           await refreshFromDisk();
@@ -539,6 +573,9 @@ export async function syncNow() {
             syncAgain = true;
           }
         });
+      }
+      if (waiting.size) {
+        throw new Error('invoices need a database update. Run the latest supabase/schema.sql in the Supabase SQL Editor');
       }
       if (workspaceKey === key) emit({ syncStatus: 'synced', lastSynced: new Date().toISOString(), syncError: '' });
     } catch (error) {

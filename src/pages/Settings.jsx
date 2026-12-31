@@ -60,8 +60,17 @@ export default function Settings() {
     { name: 'receiptFooter', label: 'Receipt message', type: 'multiline' },
   ];
 
+  const invoiceFields = [
+    { name: 'taxRate', label: 'Tax rate (%)', type: 'number', min: 0, max: 100, step: '0.001', helper: 'Added to new invoices. Use 0 if you do not charge tax.' },
+    { name: 'taxLabel', label: 'Tax name', placeholder: 'Sales tax' },
+    { name: 'invoiceDueDays', label: 'Payment due after (days)', type: 'number', min: 0, max: 365, step: '1' },
+    { name: 'invoiceAutoCreate', label: 'Create an invoice for every completed service', type: 'switch' },
+    { name: 'invoiceNotes', label: 'Default invoice notes', type: 'multiline', placeholder: 'For example, your Zelle or Venmo details' },
+    { name: 'logo', label: 'Logo', type: 'image' },
+  ];
+
   const save = async () => {
-    const errs = validateFields(fields, values);
+    const errs = validateFields([...fields, ...invoiceFields], values);
     setErrors(errs);
     if (Object.keys(errs).length) {
       notify('Please correct the highlighted fields.', 'error');
@@ -128,6 +137,10 @@ export default function Settings() {
         <Stack spacing={2.5}>
           <Section title="Business details">
             <Fields fields={fields} values={values} onChange={setValues} errors={errors} />
+          </Section>
+
+          <Section title="Invoices and tax" subtitle="Your logo and business details appear on every invoice.">
+            <Fields fields={invoiceFields} values={values} onChange={setValues} errors={errors} />
           </Section>
 
           <Section title="Regional preferences">

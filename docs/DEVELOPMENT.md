@@ -17,7 +17,7 @@ const {
 ```
 
 - `data`: object containing arrays for every table in `src/lib/constants.js`.
-- `go(page, params)`: navigate. Pages: `dashboard`, `clients`, `client` (`{id}`), `calendar`, `records`, `services`, `inventory`, `finances`, `reports`, `followups`, `settings`.
+- `go(page, params)`: navigate. Pages: `dashboard`, `clients`, `client` (`{id}`), `calendar`, `records`, `services`, `inventory`, `invoices`, `finances`, `reports`, `followups`, `settings`.
 - `open(type, props)`: open a modal. Every modal receives `onClose`.
 - `money(n)`, `date(d)`, `time(t)`: format using user settings.
 - `await run(tx => {...}, { message: 'Saved', throwError: true })`: synchronous transaction callback. Use domain functions from `src/lib/domain.js`. By default errors show a toast and return `false`; with `throwError: true`, errors propagate to `FormDialog`, which displays them inline.
@@ -54,6 +54,9 @@ MUI 7: use `slotProps`, not deprecated `InputProps`. Avoid using MUI Grid; use t
 | `stockAdjust` | `id` | `StockAdjust` from `src/pages/Inventory.jsx` |
 | `expenseForm` | `id?` | `ExpenseForm` from `src/pages/Finances.jsx` |
 | `incomeForm` | `id?` | `IncomeForm` from `src/pages/Finances.jsx` |
+| `invoiceForm` | `id?`, `clientId?`, `recordId?`, `appointmentId?` | `InvoiceForm` from `src/pages/Invoices.jsx` |
+| `invoiceView` | `id` | `InvoiceView` from `src/pages/Invoices.jsx` |
+| `invoicePayment` | `id` (invoice) | `InvoicePaymentForm` from `src/pages/Invoices.jsx` |
 
 Each page file has a default export for its page. `src/pages/ClientProfile.jsx` reads `params.id`.
 
@@ -68,4 +71,6 @@ Always use the domain save/delete functions where they exist, because they maint
 - Service snapshots: `{serviceId, name, price, duration, categoryId, categoryName, kind}`.
 - Inventory quantity is measured in product units (for example, 1.5 tubes). Formula amounts may be in g/ml; `usageInUnits` converts them.
 - Payments are the source of truth for income. `amount` includes tips.
+- Invoices never store a paid amount or a paid status. `src/lib/invoices.js` derives both from linked payments: those with the invoice's `invoiceId`, plus deposits and service payments of its appointment or service record.
+- A service record with payment method `Invoice` creates no payment of its own; it is paid through its invoice.
 - New accounts contain no sample business records. `src/lib/cleanup.js` removes legacy sample records created by earlier versions.

@@ -25,6 +25,8 @@ import {
   appointmentTitle, clientStats, deleteClient, recordTitle, recordTotal, saveClient,
   sortAppointments, sortRecordsDesc,
 } from '../lib/domain.js';
+import { sortInvoicesDesc } from '../lib/invoices.js';
+import { InvoiceList } from './Invoices.jsx';
 import { contactLinks, formatDuration, today, uid } from '../lib/utils.js';
 
 const display = (v) => (v === 0 ? '0' : v || '');
@@ -102,6 +104,7 @@ function Profile({ id }) {
   const patches = [...data.patch_tests.filter((p) => p.clientId === id)].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const consents = [...(client.consents || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const photos = data.photos.filter((p) => p.clientId === id);
+  const invoices = sortInvoicesDesc(data.invoices.filter((i) => i.clientId === id));
   const appointments = sortAppointments(data.appointments.filter((a) => a.clientId === id && a.type !== 'block'));
   const isUpcoming = (a) => a.date >= today() && ['Booked', 'Confirmed'].includes(a.status);
   const upcoming = appointments.filter(isUpcoming);
@@ -112,7 +115,7 @@ function Profile({ id }) {
   const removeClient = async () => {
     const ok = await app.remove((tx) => deleteClient(tx, id), {
       title: `Delete ${client.name}?`,
-      message: 'This will delete the client and all of their appointments, service records, photos and payments. You can undo this action immediately afterward.',
+      message: 'This will delete the client and all of their appointments, service records, photos, invoices and payments. You can undo this action immediately afterward.',
       success: 'Client deleted',
     });
     if (ok) app.go('clients');
@@ -250,6 +253,7 @@ function Profile({ id }) {
           sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tab value="history" label={`Service history (${records.length})`} />
           <Tab value="appointments" label={`Appointments (${appointments.length})`} />
+          <Tab value="invoices" label={`Invoices (${invoices.length})`} />
           <Tab value="details" label="Details" />
           <Tab value="safety" label="Patch tests & consents" />
           <Tab value="photos" label={`Photos (${photos.length})`} />
@@ -336,6 +340,15 @@ function Profile({ id }) {
               {past.length ? <Stack spacing={1.5}>{past.map(appointmentRow)}</Stack> : <Empty title="No past appointments" />}
             </Section>
           </Grid>
+        )}
+
+        {tab === 'invoices' && (
+          <Section title="Invoices" subtitle="Newest first"
+            action={<Button size="small" startIcon={<Add />} onClick={() => app.open('invoiceForm', { clientId: id })}>New invoice</Button>}>
+            {invoices.length ? <InvoiceList invoices={invoices} showClient={false} /> : (
+              <Empty title="No invoices yet" description="Invoices created for this client will appear here." />
+            )}
+          </Section>
         )}
 
         {tab === 'details' && (

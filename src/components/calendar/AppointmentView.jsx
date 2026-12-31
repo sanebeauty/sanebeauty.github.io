@@ -12,7 +12,10 @@ import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 import RepeatIcon from '@mui/icons-material/Repeat';
+import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 import { useApp } from '../../context.jsx';
+import { findInvoice } from '../../lib/invoices.js';
+import { openInvoiceFor } from '../../pages/Invoices.jsx';
 import { ClientAvatar, Detail, FormDialog, Grid, StatusChip } from '../common.jsx';
 import { APPOINTMENT_STATUSES } from '../../lib/constants.js';
 import {
@@ -301,6 +304,12 @@ export default function AppointmentView({ id, onClose }) {
                   <Button variant="contained" startIcon={<CheckCircleOutlined />} disabled={busy}
                     onClick={() => changeStatus('Completed')}>Mark as completed</Button>
                 ) : null}
+                {(record || active || a.status === 'Completed' || findInvoice(data, { appointmentId: a.id })) && (
+                  <Button variant="outlined" startIcon={<RequestQuoteOutlined />}
+                    onClick={() => openInvoiceFor(app, { appointmentId: a.id, recordId: record?.id })}>
+                    {findInvoice(data, { appointmentId: a.id, recordId: record?.id }) ? 'View invoice' : 'Create invoice'}
+                  </Button>
+                )}
               </Stack>
             </Stack>
           </Panel>

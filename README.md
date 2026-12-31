@@ -37,6 +37,12 @@ Never put a Supabase secret or service role key in the frontend.
 
 Supabase may require email confirmation for new accounts. Configure this under **Authentication**. Set the Site URL to your deployed app address so confirmation and password recovery links return to the app.
 
+## Invoices
+
+Create invoices from completed visits, appointments or the service menu, record full or partial payments, and share them as PDFs. Set your tax rate, due date, logo and payment notes under Settings.
+
+**Updating an existing cloud account:** run the latest `supabase/schema.sql` in the Supabase SQL Editor before deploying this version. Until then, invoices stay on the device that created them; everything else keeps syncing.
+
 ## Install and use offline
 
 Deploy the contents of `dist/` to any static HTTPS host. Service workers are enabled in production builds.
@@ -63,6 +69,8 @@ src/
   lib/
     store.js        Authentication, offline persistence, and synchronization
     domain.js       Business operations for clients, scheduling, services, and stock
+    invoices.js     Invoice totals, statuses and payments
+    invoiceDocument.js  Invoice PDF and print layout
     seed.js         Default service menu, expense categories, and settings
     backup.js       Backup and restore
   pages/            Application screens

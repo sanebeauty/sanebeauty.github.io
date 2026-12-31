@@ -30,6 +30,7 @@ import CloudOffOutlined from '@mui/icons-material/CloudOffOutlined';
 import SyncIcon from '@mui/icons-material/Sync';
 import PersonAddAltOutlined from '@mui/icons-material/PersonAddAltOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
+import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 
 import { makeTheme } from './theme.js';
 import { AppProvider, useApp } from './context.jsx';
@@ -41,6 +42,7 @@ import { today } from './lib/utils.js';
 import {
   appointmentTitle, clientName, productName, generateRecurringExpenses, recordTitle,
 } from './lib/domain.js';
+import { invoiceSummary, sortInvoicesDesc } from './lib/invoices.js';
 import { getSupabase } from './lib/cloud.js';
 
 import Auth, { LockScreen } from './pages/Auth.jsx';
@@ -52,6 +54,7 @@ import Calendar, { AppointmentForm, AppointmentView, BlockForm } from './pages/C
 import Services, { ServiceForm, CategoryForm } from './pages/Services.jsx';
 import Inventory, { ProductForm, ProductView, StockAdjust } from './pages/Inventory.jsx';
 import Finances, { ExpenseForm, IncomeForm } from './pages/Finances.jsx';
+import Invoices, { InvoiceForm, InvoicePaymentForm, InvoiceView } from './pages/Invoices.jsx';
 import Reports from './pages/Reports.jsx';
 import FollowUps from './pages/FollowUps.jsx';
 import Settings from './pages/Settings.jsx';
@@ -63,6 +66,7 @@ const NAV = [
   { id: 'records', label: 'Service history', icon: <HistoryOutlined /> },
   { id: 'services', label: 'Service menu', icon: <ContentCutOutlined /> },
   { id: 'inventory', label: 'Inventory', icon: <Inventory2Outlined /> },
+  { id: 'invoices', label: 'Invoices', icon: <RequestQuoteOutlined /> },
   { id: 'finances', label: 'Finances', icon: <AccountBalanceWalletOutlined /> },
   { id: 'reports', label: 'Reports', icon: <BarChartOutlined /> },
   { id: 'followups', label: 'Client care', icon: <FavoriteBorder /> },
@@ -71,7 +75,7 @@ const NAV = [
 
 const PAGES = {
   dashboard: Dashboard, clients: Clients, client: ClientProfile, calendar: Calendar,
-  records: Records, services: Services, inventory: Inventory, finances: Finances,
+  records: Records, services: Services, inventory: Inventory, invoices: Invoices, finances: Finances,
   reports: Reports, followups: FollowUps, settings: Settings,
 };
 
@@ -90,6 +94,9 @@ const MODALS = {
   stockAdjust: StockAdjust,
   expenseForm: ExpenseForm,
   incomeForm: IncomeForm,
+  invoiceForm: InvoiceForm,
+  invoiceView: InvoiceView,
+  invoicePayment: InvoicePaymentForm,
 };
 
 function renderModal(type, props) {
@@ -224,6 +231,14 @@ function GlobalSearch({ onClose }) {
       title: 'Service history',
       items: records.map((r) => ({ id: r.id, title: `${clientName(data, r.clientId)} — ${recordTitle(r)}`, subtitle: date(r.date), action: () => open('recordView', { id: r.id }) })),
     });
+    const invoices = sortInvoicesDesc(data.invoices.filter((i) => match(i.number, clientName(data, i.clientId)))).slice(0, 4);
+    if (invoices.length) groups.push({
+      title: 'Invoices',
+      items: invoices.map((i) => {
+        const { total, status } = invoiceSummary(data, i);
+        return { id: i.id, title: `${i.number} — ${clientName(data, i.clientId)}`, subtitle: `${money(total)} · ${status}`, action: () => open('invoiceView', { id: i.id }) };
+      }),
+    });
     return groups;
   }, [q, data, go, open, date, time, money]);
 
@@ -231,7 +246,7 @@ function GlobalSearch({ onClose }) {
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" sx={{ '& .MuiDialog-container': { alignItems: { sm: 'flex-start' } }, '& .MuiDialog-paper': { mt: { sm: 10 } } }}>
       <DialogContent sx={{ p: 2 }}>
         <TextField
-          autoFocus placeholder="Search clients, appointments, services, products…"
+          autoFocus placeholder="Search clients, appointments, invoices, services…"
           value={query} onChange={(e) => setQuery(e.target.value)}
           slotProps={{
             input: {
@@ -401,6 +416,7 @@ function Shell() {
     { label: 'Appointment', icon: <CalendarMonthOutlined />, type: 'appointmentForm' },
     { label: 'Client', icon: <PersonAddAltOutlined />, type: 'clientForm' },
     { label: 'Service record', icon: <ContentCutOutlined />, type: 'recordForm' },
+    { label: 'Invoice', icon: <RequestQuoteOutlined />, type: 'invoiceForm' },
     { label: 'Expense', icon: <ReceiptLongOutlined />, type: 'expenseForm' },
     { label: 'Product', icon: <Inventory2Outlined />, type: 'productForm' },
   ];

@@ -183,6 +183,7 @@ export function ClientAvatar({ client, size = 42 }) {
 const statusColors = {
   Booked: 'info', Confirmed: 'success', Completed: 'primary',
   Cancelled: 'default', 'No-Show': 'error', Pass: 'success', Fail: 'error',
+  Unpaid: 'warning', 'Partially Paid': 'info', Paid: 'success', Overdue: 'error',
 };
 export function StatusChip({ status, size = 'small' }) {
   const theme = useTheme();

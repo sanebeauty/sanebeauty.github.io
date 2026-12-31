@@ -107,7 +107,7 @@ export function buildReport(data, start = '', end = '') {
     return {
       id: p.id,
       date: p.date,
-      kind: p.kind === 'service' ? 'Service' : p.kind === 'deposit' ? 'Deposit' : 'Other income',
+      kind: p.kind === 'service' ? 'Service' : p.kind === 'deposit' ? 'Deposit' : p.kind === 'invoice' ? 'Invoice payment' : 'Other income',
       description: p.description || '',
       client: p.clientId ? (findById(data.clients, p.clientId)?.name || 'Unknown client') : '',
       category: [...new Set(lines.map((l) => l.category))].join('; '),

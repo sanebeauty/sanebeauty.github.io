@@ -15,6 +15,8 @@ import {
 } from '../lib/domain.js';
 import { PAYMENT_METHODS } from '../lib/constants.js';
 import { formatDuration, sum } from '../lib/utils.js';
+import { BILL_BY_INVOICE, findInvoice } from '../lib/invoices.js';
+import { InvoiceView } from './Invoices.jsx';
 import RecordEditor from '../components/clients/RecordEditor.jsx';
 import { RecordDetailsView, ReceiptView, confirmDeleteRecord } from '../components/clients/RecordDetailsView.jsx';
 
@@ -25,6 +27,11 @@ export function RecordView(props) {
   return <RecordDetailsView {...props} />;
 }
 export function Receipt(props) {
+  const { data } = useApp();
+  // A visit billed by invoice may still be unpaid, so its document is the invoice.
+  const record = props.recordId && findById(data.service_records, props.recordId);
+  const invoice = record?.paymentMethod === BILL_BY_INVOICE && findInvoice(data, { recordId: record.id });
+  if (invoice) return <InvoiceView id={invoice.id} onClose={props.onClose} />;
   return <ReceiptView {...props} />;
 }
 
@@ -113,7 +120,7 @@ export default function Records() {
               </TextField>
               <TextField select label="Payment method" value={method} onChange={(e) => setMethod(e.target.value)}>
                 <MenuItem value="">All payment methods</MenuItem>
-                {PAYMENT_METHODS.map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
+                {[...PAYMENT_METHODS, BILL_BY_INVOICE].map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
               </TextField>
               <TextField select label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
                 <MenuItem value="newest">Newest first</MenuItem>

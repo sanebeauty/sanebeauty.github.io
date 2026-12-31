@@ -12,6 +12,7 @@ import { PAYMENT_METHODS } from '../../lib/constants.js';
 import {
   deleteServiceRecord, findById, saveServiceRecord, serviceSnapshot, sorted, usageInUnits,
 } from '../../lib/domain.js';
+import { BILL_BY_INVOICE, findInvoice } from '../../lib/invoices.js';
 import { num, round, sum, formatDuration } from '../../lib/utils.js';
 import { PhotoGallery, SafetyWarnings, dateValidator, panelSx, removeDraft } from './shared.jsx';
 import {
@@ -57,7 +58,11 @@ function useInitial(props) {
 function Editor({ initial, onClose, repeatId }) {
   const app = useApp();
   const { data } = app;
-  const [record, setRecord] = useState(initial.record);
+  // An appointment that already has an invoice is paid through that invoice.
+  const invoiced = !initial.record.id && findInvoice(data, { appointmentId: initial.record.appointmentId });
+  const [record, setRecord] = useState(() => (
+    invoiced ? { ...initial.record, paymentMethod: BILL_BY_INVOICE } : initial.record
+  ));
   const [formulas, setFormulas] = useState(initial.formulas);
   const [usage, setUsage] = useState(initial.usage);
   const [photos, setPhotos] = useState(initial.photos);
@@ -94,7 +99,10 @@ function Editor({ initial, onClose, repeatId }) {
     categoryOptions.push({ value: record.categoryId, label: record.categoryName || 'Previous category' });
   }
 
-  const paymentOptions = [...new Set([...PAYMENT_METHODS, ...(record.paymentMethod ? [record.paymentMethod] : [])])];
+  const paymentOptions = [
+    ...new Set([...PAYMENT_METHODS, record.paymentMethod].filter((m) => m && m !== BILL_BY_INVOICE)),
+    { value: BILL_BY_INVOICE, label: 'Bill by invoice (pay later)' },
+  ];
 
   const mainFields = [
     { name: 'date', label: 'Date', type: 'date', required: true, validate: dateValidator },
@@ -112,7 +120,10 @@ function Editor({ initial, onClose, repeatId }) {
       validate: (v, values) => (num(v) > num(values.price) ? 'The discount cannot exceed the price.' : ''),
     },
     { name: 'tip', label: 'Tip', type: 'number', min: 0, step: '0.01' },
-    { name: 'paymentMethod', label: 'Payment method', type: 'select', required: true, options: paymentOptions },
+    {
+      name: 'paymentMethod', label: 'Payment method', type: 'select', required: true, options: paymentOptions, disabled: Boolean(invoiced),
+      helper: invoiced ? `Paid through invoice ${invoiced.number}.` : record.paymentMethod === BILL_BY_INVOICE ? 'Record payments on the invoice.' : '',
+    },
     {
       name: 'duration', label: 'Duration (minutes)', type: 'number', required: true, min: 1,
     },
@@ -327,7 +338,7 @@ function Editor({ initial, onClose, repeatId }) {
         payload.photos = [...payload.photos, ...extra];
       }
       return saveServiceRecord(tx, payload);
-    }, { message: editing ? 'Service record updated' : 'Service record saved', throwError: true });
+    }, { message: editing ? 'Service record updated' : record.paymentMethod === BILL_BY_INVOICE && !invoiced ? 'Service record and invoice saved' : 'Service record saved', throwError: true });
     if (saved) onClose();
   };
 

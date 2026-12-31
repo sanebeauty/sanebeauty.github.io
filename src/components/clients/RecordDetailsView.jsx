@@ -6,7 +6,10 @@ import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import ShareOutlined from '@mui/icons-material/ShareOutlined';
 import DownloadOutlined from '@mui/icons-material/DownloadOutlined';
+import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 import { useApp } from '../../context.jsx';
+import { findInvoice } from '../../lib/invoices.js';
+import { openInvoiceFor } from '../../pages/Invoices.jsx';
 import { Detail, Empty, FormDialog, Grid, ClientAvatar } from '../common.jsx';
 import { deleteServiceRecord, findById, loadServiceRecord, recordTitle, recordTotal } from '../../lib/domain.js';
 import { formatDuration, round, sum } from '../../lib/utils.js';
@@ -88,6 +91,9 @@ export function RecordDetailsView({ id, onClose }) {
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
           <Button variant="outlined" startIcon={<ContentCopyOutlined />} onClick={() => app.open('recordForm', { repeatId: id })}>Repeat last formula/service</Button>
           <Button variant="outlined" startIcon={<ReceiptLongOutlined />} onClick={() => app.open('receipt', { recordId: id })}>Receipt</Button>
+          <Button variant="outlined" startIcon={<RequestQuoteOutlined />} onClick={() => openInvoiceFor(app, { recordId: id, appointmentId: r.appointmentId })}>
+            {findInvoice(data, { recordId: id, appointmentId: r.appointmentId }) ? 'View invoice' : 'Create invoice'}
+          </Button>
           {r.appointmentId && findById(data.appointments, r.appointmentId) && (
             <Button onClick={() => app.open('appointmentView', { id: r.appointmentId })}>View appointment</Button>
           )}
